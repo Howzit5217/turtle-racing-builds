@@ -1,0 +1,271 @@
+# The Windows, Mac and Linux downloads of Turtle Racing, built and tested on GitHub's own computers.  Run it by hand
+# ("which": windows, mac, linux or all), or push a change to build/, app/ or this file.  The game comes from the
+# published play page (Howzit5217/turtle-racing-web), compiled as the page carries it: publish the page first.  The
+# finished downloads, test reports and pictures go on draft releases of this repository ("builds-", the run's number
+# and the system), which only its owner can see: they reach players once they are put on the release of
+# Howzit5217/turtle-racing.  Each is packed with a PyInstaller launcher compiled here (see build/launcher_check.py), and
+# once all three are built they are scanned for viruses.
+name: Computer builds
+on:
+  push:
+    branches: [main]
+    paths: ["build/**", "app/**", ".github/workflows/**"]
+  workflow_dispatch:
+    inputs:
+      which:
+        description: "windows, mac, linux or all"
+        default: all
+
+permissions:
+  contents: write
+
+env:
+  KEEP: builds-${{ github.run_id }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  linux:
+    if: github.event_name == 'push' || inputs.which == 'all' || inputs.which == 'linux'
+    runs-on: ubuntu-22.04          # (an older Linux, so the game runs on this one and anything newer)
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb pulseaudio libasound2-plugins imagemagick ghostscript zlib1g-dev >/dev/null
+          PYINSTALLER_COMPILE_BOOTLOADER=1 python -m pip install -q --no-binary pyinstaller pyinstaller==6.22.3
+          python -m pip download -q --only-binary :all: --no-deps -d "$RUNNER_TEMP/stock" pyinstaller==6.22.3
+          python build/launcher_check.py "$RUNNER_TEMP/stock"
+          python -c "import sys, tkinter; print(sys.version, 'Tk', tkinter.Tcl().eval('info patchlevel'))"
+          ldd --version | head -1
+      - name: Build
+        run: |
+          B="$RUNNER_TEMP/b"; mkdir -p "$B"
+          git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/webrepo"
+          python -B build/prepare.py "$RUNNER_TEMP/webrepo" "$B" linux
+          cp build/launch.py build/selftest.py "$B/"
+          cd "$B"
+          python -m PyInstaller --noconfirm --clean --log-level WARN --onefile --name TurtleRacing \
+            --add-data "game:game" --add-data "web:web" --exclude-module turtleracing launch.py
+          python -m PyInstaller --noconfirm --log-level WARN --onefile --name SelfTest \
+            --add-data "game:game" --add-data "web:web" --exclude-module turtleracing selftest.py
+          mkdir -p pack/TurtleRacing
+          cp dist/TurtleRacing pack/TurtleRacing/ && chmod 755 pack/TurtleRacing/TurtleRacing
+          cp turtle.png pack/TurtleRacing/turtle-racing.png
+          tar -C pack --owner=0 --group=0 -czf TurtleRacing-Linux.tar.gz TurtleRacing
+          ls -la dist TurtleRacing-Linux.tar.gz
+      - name: Test
+        run: |
+          B="$RUNNER_TEMP/b"; cd "$B"; mkdir -p shots site home
+          pulseaudio -D --exit-idle-time=-1 || true
+          sleep 1; pactl info | grep -i "server name\|default sink" || true
+          cp TurtleRacing-Linux.tar.gz site/ && echo '{"version": "9.9.9"}' > site/version.json
+          (cd site && python -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          export TURTLE_RACING_REPORT="$B/report.txt" TURTLE_RACING_LAN=local TURTLE_RACING_HOME="$B/home"
+          export TURTLE_RACING_SHOTS="$B/shots" TURTLE_RACING_SHOT="import -window root {}"
+          export TURTLE_RACING_UPDATE_FROM="http://127.0.0.1:8765/"
+          timeout 600 xvfb-run -a -s "-screen 0 1280x800x24" ./dist/SelfTest || echo "self test ended with $?"
+          cat report.txt || true
+          ls -la dist
+          for f in shots/*.ps; do [ -f "$f" ] && gs -q -dSAFER -dBATCH -dNOPAUSE -sDEVICE=png16m -r48 -sOutputFile="${f%.ps}-canvas.png" "$f" || true; done
+          echo "--- the real game, started as a player would, for 25 s"
+          unset TURTLE_RACING_REPORT TURTLE_RACING_SHOTS TURTLE_RACING_SHOT TURTLE_RACING_UPDATE_FROM TURTLE_RACING_LAN
+          export TURTLE_RACING_HOME="$B/home2"
+          mkdir -p play && tar -C play -xzf TurtleRacing-Linux.tar.gz
+          xvfb-run -a -s "-screen 0 1280x800x24" sh -c 'play/TurtleRacing/TurtleRacing & P=$!; sleep 25; import -window root shots/real.png; kill $P; wait $P; echo "game ended with $?"' || true
+          cat "$B/home2/crash.txt" 2>/dev/null || echo "no crash report"
+      - name: Keep
+        if: always()
+        run: |
+          B="$RUNNER_TEMP/b"; cd "$B"
+          cp report.txt linux-report.txt 2>/dev/null || echo "no report" > linux-report.txt
+          for f in shots/*.png; do [ -f "$f" ] && mv "$f" "shots/linux-$(basename "$f")"; done
+          gh release create "$KEEP-linux" --repo "$GITHUB_REPOSITORY" --draft --title "$KEEP-linux" --notes "test builds" --target "$GITHUB_SHA" 2>/dev/null || true
+          sleep 3
+          for f in "$B/TurtleRacing-Linux.tar.gz" "$B/linux-report.txt" "$B"/shots/linux-*.png; do [ -f "$f" ] && gh release upload "$KEEP-linux" "$f" --repo "$GITHUB_REPOSITORY" --clobber; done
+          echo kept
+
+  mac:
+    if: github.event_name == 'push' || inputs.which == 'all' || inputs.which == 'mac'
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          # python.org's own Python: one build for both Apple chips and Intel, with Tk inside
+          curl -fsSLo "$RUNNER_TEMP/py.pkg" https://www.python.org/ftp/python/3.14.7/python-3.14.7-macos11.pkg
+          sudo installer -pkg "$RUNNER_TEMP/py.pkg" -target / >/dev/null
+          PY=/Library/Frameworks/Python.framework/Versions/3.14/bin/python3.14
+          "$PY" -m venv "$RUNNER_TEMP/v"
+          export PYINSTALLER_COMPILE_BOOTLOADER=1 MACOSX_DEPLOYMENT_TARGET=11.0
+          "$RUNNER_TEMP/v/bin/python" -m pip install -q --no-binary pyinstaller pyinstaller==6.22.3
+          "$RUNNER_TEMP/v/bin/python" -m pip install -q pywebview==6.2.1           # (the app window: WebKit)
+          "$RUNNER_TEMP/v/bin/python" -m pip download -q --only-binary :all: --no-deps -d "$RUNNER_TEMP/stock" pyinstaller==6.22.3
+          "$RUNNER_TEMP/v/bin/python" build/launcher_check.py "$RUNNER_TEMP/stock"
+          L=$("$RUNNER_TEMP/v/bin/python" -c "import os, PyInstaller; print(os.path.join(os.path.dirname(PyInstaller.__file__), 'bootloader', PyInstaller.PLATFORM, 'runw'))")
+          lipo -archs "$L"; lipo -archs "$L" | grep -q x86_64 && lipo -archs "$L" | grep -q arm64
+          vtool -show-build "$L" | grep -i "minos" | head -2 || true
+          "$RUNNER_TEMP/v/bin/python" -c "import sys, platform, tkinter; print(sys.version, platform.machine(), 'Tk', tkinter.Tcl().eval('info patchlevel'))"
+          lipo -info "$PY"
+      - name: Build
+        run: |
+          PYV="$RUNNER_TEMP/v/bin/python"
+          B="$RUNNER_TEMP/b"; mkdir -p "$B"
+          git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/webrepo"
+          "$PYV" -B build/prepare.py "$RUNNER_TEMP/webrepo" "$B" mac
+          cp build/launch.py build/selftest.py "$B/"
+          cd "$B"
+          iconutil -c icns turtle.iconset -o turtle.icns
+          V=$(cat version)
+          "$PYV" -m PyInstaller --noconfirm --clean --log-level WARN --windowed --onedir --target-arch universal2 \
+            --name "Turtle Racing" --icon turtle.icns --osx-bundle-identifier io.github.howzit5217.turtleracing \
+            --add-data "game:game" --add-data "web:web" --exclude-module turtleracing launch.py
+          "$PYV" -m PyInstaller --noconfirm --log-level WARN --windowed --onedir --target-arch universal2 \
+            --name "SelfTest" --icon turtle.icns --osx-bundle-identifier io.github.howzit5217.turtleracing.selftest \
+            --add-data "game:game" --add-data "web:web" --exclude-module turtleracing selftest.py
+          for app in "dist/Turtle Racing.app" "dist/SelfTest.app"; do
+            P="$app/Contents/Info.plist"
+            plutil -replace CFBundleShortVersionString -string "$V" "$P"
+            plutil -replace CFBundleVersion -string "$V" "$P"
+            plutil -replace NSHighResolutionCapable -bool true "$P"
+            plutil -replace NSLocalNetworkUsageDescription -string "Turtle Racing finds friends' rooms on your Wi-Fi." "$P"
+            plutil -replace LSApplicationCategoryType -string "public.app-category.racing-games" "$P"
+            plutil -replace NSAppTransportSecurity -json '{"NSAllowsLocalNetworking": true}' "$P"   # (its page, served on this Mac)
+            codesign --force --deep --sign - "$app"
+          done
+          ditto -c -k --sequesterRsrc --keepParent "dist/Turtle Racing.app" TurtleRacing-Mac.zip
+          ditto -c -k --sequesterRsrc --keepParent "dist/SelfTest.app" SelfTest-Mac.zip
+          ls -la TurtleRacing-Mac.zip
+          lipo -info "dist/Turtle Racing.app/Contents/MacOS/Turtle Racing"
+          vtool -show-build "dist/Turtle Racing.app/Contents/MacOS/Turtle Racing" | grep -i "minos\|platform" | head -4 || true
+          codesign --verify --deep --strict "dist/Turtle Racing.app" && echo "signature good"
+      - name: Test
+        run: |
+          B="$RUNNER_TEMP/b"; cd "$B"; mkdir -p shots site home
+          cp SelfTest-Mac.zip site/TurtleRacing-Mac.zip && echo '{"version": "9.9.9"}' > site/version.json
+          (cd site && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          export TURTLE_RACING_REPORT="$B/report.txt" TURTLE_RACING_LAN=local TURTLE_RACING_HOME="$B/home"
+          export TURTLE_RACING_SHOTS="$B/shots" TURTLE_RACING_SHOT="screencapture -x {}"
+          export TURTLE_RACING_UPDATE_FROM="http://127.0.0.1:8765/"
+          perl -e 'alarm shift; exec @ARGV' 600 "dist/SelfTest.app/Contents/MacOS/SelfTest" || echo "self test ended with $?"
+          cat report.txt || true
+          ls -la dist
+          echo "--- the real game, opened as a player would, for 25 s"
+          unset TURTLE_RACING_REPORT TURTLE_RACING_SHOTS TURTLE_RACING_SHOT TURTLE_RACING_UPDATE_FROM TURTLE_RACING_LAN TURTLE_RACING_HOME
+          mkdir -p play && ditto -x -k TurtleRacing-Mac.zip play
+          open "play/Turtle Racing.app"; sleep 25
+          screencapture -x shots/real.png || true
+          pgrep -fl "Turtle Racing" || echo "not running"
+          osascript -e 'quit app "Turtle Racing"' || pkill -f "Turtle Racing" || true
+          sleep 3
+          cat ~/.turtle_racing/crash.txt 2>/dev/null || echo "no crash report"
+      - name: Keep
+        if: always()
+        run: |
+          B="$RUNNER_TEMP/b"; cd "$B"
+          cp report.txt mac-report.txt 2>/dev/null || echo "no report" > mac-report.txt
+          for f in shots/*.png; do [ -f "$f" ] && mv "$f" "shots/mac-$(basename "$f")"; done
+          gh release create "$KEEP-mac" --repo "$GITHUB_REPOSITORY" --draft --title "$KEEP-mac" --notes "test builds" --target "$GITHUB_SHA" 2>/dev/null || true
+          sleep 3
+          for f in "$B/TurtleRacing-Mac.zip" "$B/mac-report.txt" "$B"/shots/mac-*.png; do [ -f "$f" ] && gh release upload "$KEEP-mac" "$f" --repo "$GITHUB_REPOSITORY" --clobber; done
+          echo kept
+
+  windows:
+    if: github.event_name == 'push' || inputs.which == 'all' || inputs.which == 'windows'
+    runs-on: windows-2022
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14.7"
+      # The launcher every PyInstaller program shares (malware's too) is what virus checkers learn to flag: the game's
+      # is compiled here from PyInstaller's own source, so it is a launcher of its own.
+      - name: Tools
+        env:
+          PYINSTALLER_COMPILE_BOOTLOADER: "1"
+        run: |
+          python -m pip install -q --no-binary pyinstaller pyinstaller==6.22.3
+          python -m pip install -q pywebview==6.2.1           # (the app window: WebView2, through pythonnet)
+          python -m pip download -q --only-binary :all: --no-deps -d stock pyinstaller==6.22.3
+          python -c "import sys, tkinter; print(sys.version, 'Tk', tkinter.Tcl().eval('info patchlevel'))"
+          python build/launcher_check.py stock
+      - name: Build
+        run: |
+          B="$(cygpath -m "$RUNNER_TEMP")/b"; mkdir -p "$B"
+          git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/webrepo"
+          python -B build/prepare.py "$RUNNER_TEMP/webrepo" "$B" windows
+          cp build/launch.py build/selftest.py "$B/"
+          cd "$B"
+          python -m PyInstaller --noconfirm --clean --log-level WARN --onefile --windowed --name TurtleRacing \
+            --icon turtle.ico --version-file version.txt --add-data "game;game" --add-data "web;web" \
+            --exclude-module turtleracing launch.py
+          python -m PyInstaller --noconfirm --log-level WARN --onefile --name SelfTest \
+            --add-data "game;game" --add-data "web;web" --exclude-module turtleracing selftest.py
+          ls -la dist
+      - name: Test
+        run: |
+          B="$(cygpath -m "$RUNNER_TEMP")/b"; cd "$B"; mkdir -p site home home2
+          cp dist/TurtleRacing.exe site/ && echo '{"version": "9.9.9"}' > site/version.json
+          (cd site && python -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          export TURTLE_RACING_REPORT="$B/report.txt" TURTLE_RACING_LAN=local TURTLE_RACING_HOME="$B/home"
+          export TURTLE_RACING_UPDATE_FROM="http://127.0.0.1:8765/" TURTLE_RACING_SILENT=1
+          cp dist/SelfTest.exe SelfTest.exe
+          timeout 600 ./SelfTest.exe || echo "self test ended with $?"
+          cat report.txt || true
+          echo "--- the real game, started as a player would, for 25 s"
+          unset TURTLE_RACING_REPORT TURTLE_RACING_UPDATE_FROM TURTLE_RACING_LAN
+          export TURTLE_RACING_HOME="$B/home2" TURTLE_RACING_DEBUG_PORT=9351 TURTLE_RACING_NO_FETCH=1
+          ./dist/TurtleRacing.exe & sleep 25
+          curl -s http://127.0.0.1:9351/json | grep -o '"url": *"[^"]*"' | head -2 || echo "no app window"
+          tasklist //FI "IMAGENAME eq TurtleRacing.exe" | grep -i turtle || echo "not running"
+          taskkill //F //IM TurtleRacing.exe >/dev/null 2>&1 || true
+          sleep 2
+          cat "$B/home2/crash.txt" 2>/dev/null || echo "no crash report"
+      - name: Virus check
+        run: |
+          B="$(cygpath -m "$RUNNER_TEMP")/b"; cd "$B"; mkdir -p live
+          curl -sSL -o live/TurtleRacing.exe https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing.exe
+          MP="/c/Program Files/Windows Defender/MpCmdRun.exe"
+          { "$MP" -SignatureUpdate 2>&1 | tail -2
+            powershell -NoProfile -Command "Get-MpComputerStatus | Select-Object AMProductVersion, AntivirusSignatureVersion, AntivirusSignatureLastUpdated, RealTimeProtectionEnabled | Format-List | Out-String"
+            for f in live/TurtleRacing.exe dist/TurtleRacing.exe; do echo "== $f"; "$MP" -Scan -ScanType 3 -File "$(cygpath -w "$B/$f")" -DisableRemediation 2>&1 | tail -3; done
+          } > defender.txt 2>&1 || true
+          cat defender.txt
+      - name: Keep
+        if: always()
+        run: |
+          B="$(cygpath -m "$RUNNER_TEMP")/b"; cd "$B"
+          cp report.txt windows-report.txt 2>/dev/null || echo "no report" > windows-report.txt
+          cp defender.txt windows-defender.txt 2>/dev/null || echo "no virus check" > windows-defender.txt
+          gh release create "$KEEP-windows" --repo "$GITHUB_REPOSITORY" --draft --title "$KEEP-windows" --notes "test builds" --target "$GITHUB_SHA" 2>/dev/null || true
+          sleep 3
+          for f in dist/TurtleRacing.exe windows-report.txt windows-defender.txt; do [ -f "$f" ] && gh release upload "$KEEP-windows" "$f" --repo "$GITHUB_REPOSITORY" --clobber; done
+          echo kept
+
+  scan:
+    needs: [linux, mac, windows]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Virus check (ClamAV) of all three
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q clamav >/dev/null
+          sudo systemctl stop clamav-freshclam 2>/dev/null || true
+          sudo freshclam --quiet || sudo freshclam || echo "freshclam failed"
+          mkdir -p got && cd got
+          gh release download "$KEEP-windows" --repo "$GITHUB_REPOSITORY" -p TurtleRacing.exe
+          gh release download "$KEEP-mac" --repo "$GITHUB_REPOSITORY" -p TurtleRacing-Mac.zip
+          gh release download "$KEEP-linux" --repo "$GITHUB_REPOSITORY" -p TurtleRacing-Linux.tar.gz
+          { clamscan --version; clamscan --scan-archive=yes --max-filesize=200M --max-scansize=600M \
+              TurtleRacing.exe TurtleRacing-Mac.zip TurtleRacing-Linux.tar.gz; echo "clamscan ended with $?"; } \
+            > clamav.txt 2>&1 || true
+          cat clamav.txt
+          gh release upload "$KEEP-windows" clamav.txt --repo "$GITHUB_REPOSITORY" --clobber
