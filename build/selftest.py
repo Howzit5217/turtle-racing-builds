@@ -196,8 +196,11 @@ try:
     guest.close()
 
     # -- (2.10.0) the worker processes that work out a course's textures on the computer's other cores ------------
+    # (as the real program does from its first line: the race above was run before this was said, so the game's
+    #  first try at them, without it, is forgotten first)
     os.environ["TURTLE_RACING_POOL"] = "1"
     from turtleracing import paving, tracks
+    paving._POOL[:] = [None, False]
     tk = tracks.load(0)
     pv = paving.Paving(tk)
     pv.hi = True
