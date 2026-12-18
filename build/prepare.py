@@ -109,6 +109,8 @@ if __name__ == "__main__":
     for f in FILES:
         shutil.copy2(os.path.join(web, f), os.path.join(page_out, f))
     shutil.copytree(os.path.join(web, "py"), os.path.join(page_out, "py"))
+    if os.path.isdir(os.path.join(web, "sky")):     # (2.15.0: the pictures of what lies round each course)
+        shutil.copytree(os.path.join(web, "sky"), os.path.join(page_out, "sky"))
     listed = manifest(page_out)
     if kind == "windows":
         put(os.path.join(out, "turtle.ico"), ico(icon.png))
