@@ -13,14 +13,14 @@ jobs:
     runs-on: ${{ inputs.image }}
     timeout-minutes: 8
     steps:
+      - uses: actions/checkout@v4
       - name: Look
         run: |
           mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app"; cd "$RUNNER_TEMP/app"
           curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; ditto -xk a.zip .; ls
           defaults read "$PWD/Turtle Racing.app/Contents/Info" CFBundleShortVersionString || true
-          open "Turtle Racing.app"
-          for i in 1 2 3 4 5; do sleep 16; screencapture -x "$RUNNER_TEMP/shots/app-$i.png"; done
-          ps aux | grep -i "turtle\|WebContent" | grep -v grep | awk '{print $3, $4, $11, $12, $13}' | head; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head
+          git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
+          python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" natural flat own-home
       - uses: actions/upload-artifact@v4
         if: always()
         with:
