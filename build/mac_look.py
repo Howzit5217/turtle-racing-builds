@@ -44,11 +44,15 @@ w.takePointer = watched(w.takePointer); w.takeTouch = watched(w.takeTouch)
 page = open(os.path.join(folder, "index.html"), encoding="utf-8").read()
 hook = [l for l in page.split("\n") if l.startswith("const run = py.runPython(")]; assert len(hook) == 1
 page = page.replace(hook[0], hook[0] + "\nwindow.turtleRacing = run;", 1).replace("<head>", """<head><script>(() => { const was = HTMLCanvasElement.prototype.getContext; const S = sessionStorage; let lost = +(S.getItem("lookLost") || 0); S.setItem("lookLoads", +(S.getItem("lookLoads") || 0) + 1); const none = lost > 1 || /none=1/.test(location.search); HTMLCanvasElement.prototype.getContext = function (k, o) { if (k !== "webgl") return was.call(this, k, o); if (none) return null; if (this.isConnected) this.addEventListener("webglcontextlost", () => S.setItem("lookLost", ++lost)); return was.call(this, k, { ...o, preserveDrawingBuffer: true }); }; window.__e = JSON.parse(S.getItem("lookErrs") || "[]"); const w = console.error; console.error = (...a) => { __e.push("(start " + S.getItem("lookLoads") + ", " + Math.round(performance.now() / 1000) + " s) " + a.join(" ").slice(-700)); S.setItem("lookErrs", JSON.stringify(__e)); w.apply(console, a); }; window.addEventListener("error", e => __e.push(String(e.message))); window.addEventListener("unhandledrejection", e => __e.push("promise " + e.reason)); })();</script>""", 1).encode()
+# the same page with every number handed to Python the way that is right in Safari 27.2 too (WebKit's bug 329421)
+RIGHT = """ { const M = py._module, was = M.js2python_convertImmutable, whole = M._PyLong_FromDouble, broken = M._PyFloat_FromDouble; M.js2python_convertImmutable = v => { let r; if (typeof v === "number") r = Number.isSafeInteger(v) ? whole(v) : broken(v); else r = was(v); return r; }; }"""
+import re
+right, n = re.subn(rb"(py = await loadPyodide\(\{ indexURL: [\w.]+ \}\);)", lambda m: m.group(1) + RIGHT.encode(), page); assert n == 2, n
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript", ".wasm": "application/wasm", ".webp": "image/webp"}
     def __init__(self, *a): super().__init__(*a, directory=folder)
     def do_GET(self):
-        own = {"/text": TEXT, "/flat": FLAT, "/card": CARD, "/py": PY, "/": page}.get(self.path.split("?")[0])
+        own = {"/text": TEXT, "/flat": FLAT, "/card": CARD, "/py": PY, "/": right if "right=1" in self.path else page}.get(self.path.split("?")[0])
         if own is None: return super().do_GET()
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(own))); self.end_headers(); self.wfile.write(own)
     def log_message(self, *a): pass
@@ -69,7 +73,7 @@ const n = 2, W2 = Math.floor(w / n), H2 = Math.floor(h / n); let s = ""; for (le
 def memory(n):
     q = js(READ)
     if not isinstance(q, list): return print(n, q)
-    raw = base64.b64decode(q[2]); png(os.path.join(out, n + ".png"), q[0], q[1], raw); print(n, q[0], "x", q[1], "different colors", len({raw[i:i + 3] for i in range(0, len(raw), 3)}), "error", q[3], "started", js("return sessionStorage.getItem('lookLoads')"), "scene", js("try { return turtleRacing.__builtins__.get('eval')('type(game.scene).__name__', turtleRacing.__dict__); } catch (e) { return String(e); }"), flush=True)
+    raw = base64.b64decode(q[2]); png(os.path.join(out, n + ".png"), q[0], q[1], raw); print(n, q[0], "x", q[1], "different colors", len({raw[i:i + 3] for i in range(0, len(raw), 3)}), "error", q[3], "started", js("return sessionStorage.getItem('lookLoads')"), "scene", js("try { return turtleRacing.__builtins__.get('eval')('type(game.scene).__name__ + str([round(float(getattr(getattr(game.scene, k, None), chr(116), 0) or getattr(game.scene, k, 0) or 0), 2) for k in (chr(116), chr(99) + chr(108) + chr(111) + chr(99) + chr(107))])', turtleRacing.__dict__); } catch (e) { return String(e); }"), flush=True)
 ask(s + "/window/rect", {"width": 1000, "height": 700, "x": 0, "y": 30})
 for n in ("text", "flat", "card"): go(n); time.sleep(3); screen("0-" + n)
 print("a plain 3D canvas:", js("return document.getElementById('t').textContent"), flush=True)
@@ -86,9 +90,6 @@ def play(tail, name, keys, watch=False):
         if i in (4, 13): memory("%s-%d" % (name, i + 2))
     for i in range(2): time.sleep(4); memory("%s-race%d" % (name, i))
     print(name, "errors:", js("return __e.slice(0, 9).join(' || ')"), "| tripped:", js("const m = document.body.innerText.match(/The turtles tripped[^]{0,3000}/); return m && m[0]"), "| pictures in 3 s:", tempo(), flush=True)
-go("py"); time.sleep(44); print("numbers alone:", js("return window.said + (window.done ? ' (done)' : ' (still going)')"), flush=True)
-for k in (1, 2):
-    play("?none=1&k=%d" % k, "flat%d" % k, 14, k == 2)
-    if k == 2: print("caught:", js("try { return turtleRacing.__builtins__.get('eval')('str((frames, seen))', turtleRacing.__dict__); } catch (e) { return String(e); }"))
-    js("sessionStorage.clear()")
+for name, tail in (("as-it-is", "?a=1"), ("right", "?right=1"), ("right-flat", "?right=1&none=1")):
+    play(tail, name, 14); js("sessionStorage.clear()")
 urllib.request.urlopen(urllib.request.Request(D + s, method="DELETE"))
