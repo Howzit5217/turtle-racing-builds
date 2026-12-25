@@ -73,9 +73,20 @@ def png(path, w, h, rgb):
     open(path, "wb").write(b"\x89PNG\r\n\x1a\n" + k(b"IHDR", struct.pack("!2I5B", w, h, 8, 2, 0, 0, 0)) + k(b"IDAT", zlib.compress(b"".join(b"\0" + rgb[y * w * 3:(y + 1) * w * 3] for y in range(h)))) + k(b"IEND", b""))
 READ = """const w = canvas.width, h = canvas.height; let d; if (gl) { d = new Uint8Array(w * h * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, d); } else d = flat.getImageData(0, 0, w, h).data; let t = null; try { t = ink.getImageData(0, 0, wordCanvas.width, wordCanvas.height); } catch (e) { }
 const n = 2, W2 = Math.floor(w / n), H2 = Math.floor(h / n); let s = ""; for (let y = 0; y < H2; y++) for (let x = 0; x < W2; x++) { const i = ((gl ? h - 1 - y * n : y * n) * w + x * n) * 4; let r = d[i], g = d[i + 1], b = d[i + 2]; if (t) { const j = (Math.floor(y * n * t.height / h) * t.width + Math.floor(x * n * t.width / w)) * 4, a = t.data[j + 3] / 255; r = r * (1 - a) + t.data[j] * a; g = g * (1 - a) + t.data[j + 1] * a; b = b * (1 - a) + t.data[j + 2] * a; } s += String.fromCharCode(r, g, b); } return [W2, H2, btoa(s), gl ? gl.getError() : "none, a flat canvas"];"""
+STATE = """import json as _j
+def _state():
+    sc = game.scene; out = [type(sc).__name__]
+    for o, k in ((sc, "t"), (getattr(sc, "race", None), "time"), (getattr(sc, "race", None), "clock"), (getattr(sc, "race", None), "t"), (getattr(getattr(sc, "race", None), "human", None), "speed"), (getattr(getattr(sc, "race", None), "human", None), "s"), (getattr(getattr(sc, "race", None), "human", None), "lap")):
+        v = getattr(o, k, None)
+        if isinstance(v, (int, float)): out.append("%s %.2f" % (k, v))
+    return ", ".join(out)
+"""
+def state(n):
+    print(n, "::", js("try { if (!window.__st) { turtleRacing.__builtins__.get('exec')(%s, turtleRacing.__dict__); window.__st = 1; } return Math.round(performance.now() / 1000) + ' s after the start: ' + turtleRacing.__dict__.get('_state')(); } catch (e) { return String(e).slice(-200); }" % json.dumps(STATE)), flush=True)
 def memory(n):
+    state(n)
     q = js(READ)
-    if not isinstance(q, list): return print(n, q)
+    if not isinstance(q, list): return
     raw = base64.b64decode(q[2]); png(os.path.join(out, n + ".png"), q[0], q[1], raw); print(n, q[0], "x", q[1], "different colors", len({raw[i:i + 3] for i in range(0, len(raw), 3)}), "error", q[3], "started", js("return sessionStorage.getItem('lookLoads')"), "scene", js("try { return turtleRacing.__builtins__.get('eval')('type(game.scene).__name__ + str([round(float(getattr(getattr(game.scene, k, None), chr(116), 0) or getattr(game.scene, k, 0) or 0), 2) for k in (chr(116), chr(99) + chr(108) + chr(111) + chr(99) + chr(107))])', turtleRacing.__dict__); } catch (e) { return String(e); }"), flush=True)
 ask(s + "/window/rect", {"width": 1000, "height": 700, "x": 0, "y": 30})
 for n in ("text", "flat", "card"): go(n); time.sleep(3); screen("0-" + n)
@@ -93,5 +104,7 @@ def play(tail, name, keys, watch=False, race=8):
         if i in (4, 13): memory("%s-%d" % (name, i + 2))
     for i in range(race // 10 or 2): time.sleep(10 if race > 9 else 4); memory("%s-race%d" % (name, i))
     print(name, "errors:", js("return __e.slice(0, 9).join(' || ')"), "| tripped:", js("const m = document.body.innerText.match(/The turtles tripped[^]{0,3000}/); return m && m[0]"), "| pictures in 3 s:", tempo(), flush=True)
-play("?right=1", "right", 16, race=100)
+play("?right=1", "right", 16, race=90)
+js("sessionStorage.clear()")
+play("?a=1", "as-it-is", 16, race=30)
 urllib.request.urlopen(urllib.request.Request(D + s, method="DELETE"))
