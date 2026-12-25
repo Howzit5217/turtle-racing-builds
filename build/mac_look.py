@@ -56,6 +56,9 @@ class H(http.server.SimpleHTTPRequestHandler):
         if own is None: return super().do_GET()
         self.send_response(200); self.send_header("Content-Type", "text/html; charset=utf-8"); self.send_header("Content-Length", str(len(own))); self.end_headers(); self.wfile.write(own)
     def log_message(self, *a): pass
+    def handle(self):
+        try: super().handle()
+        except (BrokenPipeError, ConnectionResetError): pass
 threading.Thread(target=http.server.ThreadingHTTPServer(("127.0.0.1", 8799), H).serve_forever, daemon=True).start()
 def ask(path, body=None):
     return json.load(urllib.request.urlopen(urllib.request.Request(D + path, None if body is None else json.dumps(body).encode(), {"Content-Type": "application/json"}), timeout=90))["value"]
@@ -79,7 +82,7 @@ for n in ("text", "flat", "card"): go(n); time.sleep(3); screen("0-" + n)
 print("a plain 3D canvas:", js("return document.getElementById('t').textContent"), flush=True)
 def tempo():
     js("window.__n = 0; const f = () => { __n++; requestAnimationFrame(f); }; f();"); time.sleep(3); return js("return __n")
-def play(tail, name, keys, watch=False):
+def play(tail, name, keys, watch=False, race=8):
     go(tail); t0 = time.time()
     while time.time() - t0 < 60 and js("return typeof playing !== 'undefined' && playing") is not True: time.sleep(1)
     print(name, "plays after %.0f s," % (time.time() - t0), js("return (gl ? cardName() + (gl.isContextLost() ? ' (lost)' : '') : 'a flat canvas') + ', started ' + sessionStorage.getItem('lookLoads') + ' times, let go ' + (sessionStorage.getItem('lookLost') || 0)")); time.sleep(1)
@@ -88,8 +91,7 @@ def play(tail, name, keys, watch=False):
     for i in range(keys):
         js("const k = '%s'; window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, code: k, bubbles: true })), 90);" % ("Escape" if i < 3 else "Enter")); time.sleep(1.6)
         if i in (4, 13): memory("%s-%d" % (name, i + 2))
-    for i in range(2): time.sleep(4); memory("%s-race%d" % (name, i))
+    for i in range(race // 10 or 2): time.sleep(10 if race > 9 else 4); memory("%s-race%d" % (name, i))
     print(name, "errors:", js("return __e.slice(0, 9).join(' || ')"), "| tripped:", js("const m = document.body.innerText.match(/The turtles tripped[^]{0,3000}/); return m && m[0]"), "| pictures in 3 s:", tempo(), flush=True)
-for name, tail in (("as-it-is", "?a=1"), ("right", "?right=1"), ("right-flat", "?right=1&none=1")):
-    play(tail, name, 14); js("sessionStorage.clear()")
+play("?right=1", "right", 16, race=100)
 urllib.request.urlopen(urllib.request.Request(D + s, method="DELETE"))
