@@ -1,0 +1,44 @@
+# The Mac program opened on a Mac, and pictures of its screen.  By hand only.
+name: Mac look
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "the kind of Mac"
+        default: macos-15-intel
+      draft:
+        description: "a draft of this repository with the program (nothing: the released one)"
+        default: ""
+      what:
+        description: "open (as a player does) or natural (with a logger in the page)"
+        default: open
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ${{ inputs.image }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app"; cd "$RUNNER_TEMP/app"
+          if [ -n "$DRAFT" ]; then gh release download "$DRAFT" --repo "$GITHUB_REPOSITORY" -p TurtleRacing-Mac.zip -O a.zip; else curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; fi
+          shasum -a 256 a.zip; ditto -xk a.zip .; ls
+          defaults read "$PWD/Turtle Racing.app/Contents/Info" CFBundleShortVersionString || true
+          if [ "${{ inputs.what }}" = open ]; then
+            echo "== opened"; open "Turtle Racing.app"
+            for t in 1 2 3; do sleep 28; screencapture -x "$RUNNER_TEMP/shots/open-$t.png"; done; ls ~/.turtle_racing ~/.turtle_racing/web || true
+          else
+            git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
+            python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" natural
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          path: ${{ runner.temp }}/shots
+          retention-days: 1
