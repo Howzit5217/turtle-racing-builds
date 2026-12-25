@@ -20,7 +20,7 @@ jobs:
           curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; ditto -xk a.zip .; ls
           defaults read "$PWD/Turtle Racing.app/Contents/Info" CFBundleShortVersionString || true
           git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
-          python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" fixed fixed-again
+          python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" fixed
       - uses: actions/upload-artifact@v4
         if: always()
         with:
