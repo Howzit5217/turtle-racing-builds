@@ -1,4 +1,4 @@
-# A look at the published Mac download: opened as a player would, with pictures of the screen and a list of its windows.  By hand only.
+# A look at the game in a Mac's own browser engine: what the graphics card is, whether plain 3D drawing shows at all, and pictures of the game.  By hand only.
 name: Mac look
 on:
   workflow_dispatch:
@@ -13,27 +13,12 @@ jobs:
     runs-on: ${{ inputs.image }}
     timeout-minutes: 12
     steps:
-      - name: Open it and look
+      - uses: actions/checkout@v4
+      - name: Look
         run: |
-          cd "$RUNNER_TEMP"; mkdir -p shots play
-          curl -fsSLo game.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip
-          ditto -x -k game.zip play; sw_vers; uname -m
-          cat > windows.swift <<'END'
-          import CoreGraphics
-          import Foundation
-          let all = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]] ?? []
-          for w in all { let o = w["kCGWindowOwnerName"] as? String ?? ""; if o.contains("Turtle") || o.contains("WebKit") || o.contains("UserNotification") { print("window of", o, w["kCGWindowBounds"] ?? "", "on screen", w["kCGWindowIsOnscreen"] ?? 0, "layer", w["kCGWindowLayer"] ?? 0) } }
-          END
-          swiftc -o windows windows.swift
-          open "play/Turtle Racing.app"; T=$(date +%s)
-          for n in 1 2 3 4 5 6; do
-            sleep 12; echo "--- after $(( $(date +%s) - T )) s"; pgrep -fl "Turtle Racing" || echo "not running"; ./windows; ps -A -o %cpu,comm | grep -i "turtle\|WebKit" | grep -v grep || true
-            screencapture -x "shots/$n.png" || true
-          done
-          echo "--- its server"; lsof -nP -iTCP -sTCP:LISTEN | grep -i turtle || true
-          P=$(lsof -nP -iTCP -sTCP:LISTEN | grep -i turtle | grep -o "127.0.0.1:[0-9]*" | head -1); [ -n "$P" ] && curl -s "http://$P/app/ping"; echo
-          ls -la ~/.turtle_racing ~/Library/Application\ Support/TurtleRacing 2>/dev/null || true; cat ~/.turtle_racing/crash.txt 2>/dev/null || echo "no crash report"
-          log show --last 3m --style compact --predicate 'process == "Turtle Racing"' 2>/dev/null | grep -i "error\|fault\|denied" | tail -15 | cut -c1-220 || true
+          mkdir -p "$RUNNER_TEMP/shots"; sw_vers; system_profiler SPDisplaysDataType | head -20
+          sudo safaridriver --enable; (safaridriver -p 4444 > "$RUNNER_TEMP/driver.txt" 2>&1 &); sleep 2
+          python3 build/mac_look.py "$RUNNER_TEMP/shots"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
