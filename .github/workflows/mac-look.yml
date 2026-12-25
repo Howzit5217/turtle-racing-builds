@@ -1,32 +1,26 @@
-# A look at the game in a Mac's own browser engine: what the graphics card is, whether plain 3D drawing shows at all, and pictures of the game.  By hand only.
+# The released Mac program opened on a Mac, and pictures of its screen.  By hand only.
 name: Mac look
 on:
   workflow_dispatch:
     inputs:
       image:
         description: "the kind of Mac"
-        default: macos-15
-      ways:
-        description: "numbers only: the ways to try"
-        default: ""
+        default: macos-15-intel
 permissions:
   contents: read
 jobs:
   look:
     runs-on: ${{ inputs.image }}
-    timeout-minutes: 12
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
       - name: Look
-        env:
-          WAYS: ${{ inputs.ways }}
         run: |
-          mkdir -p "$RUNNER_TEMP/shots"; sw_vers; system_profiler SPDisplaysDataType | head -20
-          sudo safaridriver --enable; (safaridriver -p 4444 > "$RUNNER_TEMP/driver.txt" 2>&1 &); sleep 2
-          if [ -n "$WAYS" ]; then safaridriver --version; python3 build/mac_num.py $WAYS; exit; fi
-          git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
-          safaridriver --version; sysctl -n machdep.cpu.brand_string
-          python3 build/mac_look.py "$RUNNER_TEMP/shots" "$RUNNER_TEMP/web"
+          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app"; cd "$RUNNER_TEMP/app"
+          curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; ditto -xk a.zip .; ls
+          defaults read "$PWD/Turtle Racing.app/Contents/Info" CFBundleShortVersionString || true
+          open "Turtle Racing.app"
+          for i in 1 2 3 4 5; do sleep 16; screencapture -x "$RUNNER_TEMP/shots/app-$i.png"; done
+          ps aux | grep -i "turtle\|WebContent" | grep -v grep | awk '{print $3, $4, $11, $12, $13}' | head; ls ~/Library/Logs/DiagnosticReports 2>/dev/null | head
       - uses: actions/upload-artifact@v4
         if: always()
         with:
