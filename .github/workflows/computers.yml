@@ -1,6 +1,7 @@
 # The Windows, Mac and Linux downloads of Turtle Racing, built and tested on GitHub's own computers.  Run it by hand
 # ("which": windows, mac, linux or all), or push a change to build/, app/ or this file.  The game comes from the
-# published play page (Howzit5217/turtle-racing-web), compiled as the page carries it: publish the page first.  The
+# published play page (Howzit5217/turtle-racing-web), compiled as the page carries it (or from a draft here, "page": the
+# downloads can then be tried before the page is published).  The
 # finished downloads, test reports and pictures go on draft releases of this repository ("builds-", the run's number
 # and the system), which only its owner can see: they reach players once they are put on the release of
 # Howzit5217/turtle-racing.  Each is packed with a PyInstaller launcher compiled here (see build/launcher_check.py), and
@@ -15,6 +16,9 @@ on:
       which:
         description: "windows, mac, linux or all"
         default: all
+      page:
+        description: "a draft of this repository with a play page not published yet (nothing: the published one)"
+        default: ""
 
 permissions:
   contents: write
@@ -22,6 +26,7 @@ permissions:
 env:
   KEEP: builds-${{ github.run_id }}
   GH_TOKEN: ${{ github.token }}
+  PAGE: ${{ inputs.page }}
 
 jobs:
   linux:
@@ -45,6 +50,7 @@ jobs:
         run: |
           B="$RUNNER_TEMP/b"; mkdir -p "$B"
           git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/webrepo"
+          if [ -n "$PAGE" ]; then gh release download "$PAGE" --repo "$GITHUB_REPOSITORY" -p page.tar.gz -D "$RUNNER_TEMP/page" && (cd "$RUNNER_TEMP/webrepo" && tar -xzf ../page/page.tar.gz); fi
           python -B build/prepare.py "$RUNNER_TEMP/webrepo" "$B" linux
           cp build/launch.py build/selftest.py "$B/"
           cd "$B"
@@ -116,6 +122,7 @@ jobs:
           PYV="$RUNNER_TEMP/v/bin/python"
           B="$RUNNER_TEMP/b"; mkdir -p "$B"
           git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/webrepo"
+          if [ -n "$PAGE" ]; then gh release download "$PAGE" --repo "$GITHUB_REPOSITORY" -p page.tar.gz -D "$RUNNER_TEMP/page" && (cd "$RUNNER_TEMP/webrepo" && tar -xzf ../page/page.tar.gz); fi
           "$PYV" -B build/prepare.py "$RUNNER_TEMP/webrepo" "$B" mac
           cp build/launch.py build/selftest.py "$B/"
           cd "$B"
@@ -201,6 +208,7 @@ jobs:
         run: |
           B="$(cygpath -m "$RUNNER_TEMP")/b"; mkdir -p "$B"
           git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/webrepo"
+          if [ -n "$PAGE" ]; then gh release download "$PAGE" --repo "$GITHUB_REPOSITORY" -p page.tar.gz -D "$RUNNER_TEMP/page" && (cd "$RUNNER_TEMP/webrepo" && tar -xzf ../page/page.tar.gz); fi
           python -B build/prepare.py "$RUNNER_TEMP/webrepo" "$B" windows
           cp build/launch.py build/selftest.py "$B/"
           cd "$B"

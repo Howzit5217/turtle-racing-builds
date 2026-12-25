@@ -1,0 +1,54 @@
+# The Mac program opened on a Mac, and pictures of its screen.  By hand only.
+name: Mac look
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: "the kind of Mac"
+        default: macos-15-intel
+      draft:
+        description: "a draft of this repository with the program (nothing: the released one)"
+        default: ""
+      what:
+        description: "open (as a player does) or natural (with a logger in the page)"
+        default: open
+      page:
+        description: "a draft with a play page not published yet"
+        default: ""
+permissions:
+  contents: write
+jobs:
+  look:
+    runs-on: ${{ inputs.image }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Look
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DRAFT: ${{ inputs.draft }}
+          PAGE: ${{ inputs.page }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app"; cd "$RUNNER_TEMP/app"
+          if [ -n "$DRAFT" ]; then gh release download "$DRAFT" --repo "$GITHUB_REPOSITORY" -p TurtleRacing-Mac.zip -O a.zip; else curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; fi
+          shasum -a 256 a.zip; ditto -xk a.zip .; ls
+          defaults read "$PWD/Turtle Racing.app/Contents/Info" CFBundleShortVersionString || true
+          if [ "${{ inputs.what }}" = open ]; then
+            for n in 1 2; do
+              a=$(date +%s); open "Turtle Racing.app"
+              for t in $(seq 60); do pgrep -f WebKit.WebContent > /dev/null && break; sleep 1; done; echo "== opened, time $n: the window's page after $(( $(date +%s) - a )) s"
+              for t in 1 2 3; do sleep 13; screencapture -x "$RUNNER_TEMP/shots/open$n-$t.png"; done
+              osascript -e 'tell application "Turtle Racing" to quit' > /dev/null 2>&1 || true; sleep 3; pkill -f "MacOS/Turtle Racing" || true; sleep 3
+            done
+            ls ~/Library/Logs/DiagnosticReports 2>/dev/null | grep -i turtle || echo "no crash reports"
+          else
+            git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
+            if [ -n "$PAGE" ]; then gh release download "$PAGE" --repo "$GITHUB_REPOSITORY" -p page.tar.gz -D "$RUNNER_TEMP/page" && (cd "$RUNNER_TEMP/web" && tar -xzf ../page/page.tar.gz); fi
+            python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" race
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: look
+          path: ${{ runner.temp }}/shots
+          retention-days: 1
