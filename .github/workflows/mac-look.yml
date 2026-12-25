@@ -25,20 +25,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           DRAFT: ${{ inputs.draft }}
         run: |
-          mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app"; cd "$RUNNER_TEMP/app"
-          if [ -n "$DRAFT" ]; then gh release download "$DRAFT" --repo "$GITHUB_REPOSITORY" -p TurtleRacing-Mac.zip -O a.zip; else curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; fi
-          shasum -a 256 a.zip; ditto -xk a.zip .; ls
-          defaults read "$PWD/Turtle Racing.app/Contents/Info" CFBundleShortVersionString || true
-          if [ "${{ inputs.what }}" = open ]; then
-            echo "== opened"; open "Turtle Racing.app"
-            for t in 1 2 3; do sleep 28; screencapture -x "$RUNNER_TEMP/shots/open-$t.png"; done; ls ~/.turtle_racing ~/.turtle_racing/web || true
-          else
-            git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
-            python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" natural
-          fi
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: look
-          path: ${{ runner.temp }}/shots
-          retention-days: 1
+          cat > t.py <<'E'
+          import time, http.server, socketserver
+          class Quick(http.server.ThreadingHTTPServer):
+              def server_bind(self):
+                  socketserver.TCPServer.server_bind(self); self.server_name, self.server_port = self.server_address[:2]
+          for name, kind in (("without the lookup", Quick), ("with the lookup", http.server.ThreadingHTTPServer)):
+              a = time.time(); s = kind(("127.0.0.1", 0), http.server.BaseHTTPRequestHandler); print("== %-20s %6.2f s" % (name, time.time() - a), flush=True); s.server_close()
+          E
+          python3 t.py
