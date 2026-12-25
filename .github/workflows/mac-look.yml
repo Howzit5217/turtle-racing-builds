@@ -25,15 +25,25 @@ jobs:
           mkdir -p "$RUNNER_TEMP/shots" "$RUNNER_TEMP/app"; cd "$RUNNER_TEMP/app"
           if [ -n "$DRAFT" ]; then gh release download "$DRAFT" --repo "$GITHUB_REPOSITORY" -p TurtleRacing-Mac.zip -O a.zip; else curl -sL -o a.zip https://github.com/Howzit5217/turtle-racing/releases/latest/download/TurtleRacing-Mac.zip; fi
           shasum -a 256 a.zip; ditto -xk a.zip .; ls
+          cat > t.py <<'E'
+          import socket, time, sys
+          def t(what, f):
+              a = time.time()
+              try: r = f()
+              except Exception as e: r = repr(e)
+              print("   %-34s %6.2f s  %s" % (what, time.time() - a, r), flush=True)
+          t("getfqdn 127.0.0.1", lambda: socket.getfqdn("127.0.0.1")); t("getfqdn again", lambda: socket.getfqdn("127.0.0.1")); t("gethostname", socket.gethostname)
+          E
+          echo "python, first"; python3 t.py
           for n in 1 2; do
-            echo "== opened, time $n"; open "Turtle Racing.app"
-            for t in 1 2 3; do sleep 15; screencapture -x "$RUNNER_TEMP/shots/open$n-$t.png"; done
-            find "$HOME/Library/Application Support" -maxdepth 4 -iname "*turtle*" 2>/dev/null | head; find "$HOME/Library/Application Support" -path "*urtle*" -name version.json -exec sh -c 'echo "$1 $(cat "$1")"' _ {} \;
-            pkill -f "Turtle Racing" || true; sleep 4
+            echo "== opened, time $n"; a=$(date +%s); open "Turtle Racing.app"; sleep 9
+            P=$(pgrep -f "MacOS/Turtle Racing" | tail -1); sample "$P" 1 -mayDie -file "$RUNNER_TEMP/shots/sample$n.txt" > /dev/null 2>&1 || true
+            grep -o "getaddrinfo\|gethostbyaddr\|getnameinfo\|mDNS[A-Za-z_]*\|si_[a-z_]*\|socket_gethost[a-z]*\|kevent\|NSApplication run" "$RUNNER_TEMP/shots/sample$n.txt" | sort | uniq -c | head -12
+            N=$(find "$HOME" -name "app-open.json" -o -name "*open*.json" 2>/dev/null | grep -i turtle | head -1); echo "   note: $N"
+            for t in $(seq 60); do port=$(lsof -nP -a -p "$P" -iTCP -sTCP:LISTEN 2>/dev/null | awk 'NR>1{print $9}' | head -1); w=$(ps ax | grep -c "[W]ebKit.WebContent"); [ -n "$port" ] && [ "$w" -gt 0 ] && break; sleep 1; done; echo "   listening on $port, web part $w, $(( $(date +%s) - a )) s after opening"
+            pkill -f "MacOS/Turtle Racing" || true; sleep 4
           done
-          ls "$HOME/Library/Logs/DiagnosticReports" 2>/dev/null | head
-          if [ -n "$DRAFT" ]; then git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
-          python3 "$GITHUB_WORKSPACE/build/mac_app.py" "$PWD/Turtle Racing.app/Contents/MacOS/Turtle Racing" "$RUNNER_TEMP/web" "$RUNNER_TEMP/shots" natural; fi
+          echo "python, after"; python3 t.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
