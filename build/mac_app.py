@@ -21,6 +21,6 @@ for way in ways:
     open(os.path.join(folder, "index.html"), "w", encoding="utf-8").write(s)
     env = dict(os.environ, TURTLE_RACING_PAGE=folder, TURTLE_RACING_NO_FETCH="1", HOME=os.path.join(out, "..", "home-" + way)); os.makedirs(env["HOME"], exist_ok=True); T0 = time.time()
     if way == "own-home": env["HOME"] = os.environ["HOME"]
-    p = subprocess.Popen([prog], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(60); subprocess.run(["screencapture", "-x", os.path.join(out, way + ".png")]); p.terminate()
+    p = subprocess.Popen([prog], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(90); subprocess.run(["screencapture", "-x", os.path.join(out, way + ".png")]); p.terminate()
     try: print("   program said:", p.communicate(timeout=8)[0].decode()[-600:])
     except Exception as e: p.kill(); print("   ended by force")
