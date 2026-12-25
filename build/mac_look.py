@@ -7,7 +7,7 @@ FLAT = b"<!doctype html><body style='background:#fff;font:40px sans-serif'><p>A 
 CARD = b"<!doctype html><body style='background:#fff;font:40px sans-serif'><p>A 3D canvas</p><canvas id=a width=300 height=200></canvas><p id=t></p><script>const g = document.getElementById('a').getContext('webgl', { preserveDrawingBuffer: true }); g.clearColor(.8, .1, .1, 1); g.clear(16384); const px = new Uint8Array(4); g.readPixels(9, 9, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px); let s; try { const c = document.createElement('canvas'); c.width = c.height = 4; const x = c.getContext('2d'); x.drawImage(g.canvas, 0, 0, 4, 4); s = [...x.getImageData(1, 1, 1, 1).data].join(); } catch (e) { s = String(e); } document.getElementById('t').textContent = 'in its memory ' + px.join() + ', copied to a flat canvas ' + s;</script>"
 page = open(os.path.join(folder, "index.html"), encoding="utf-8").read()
 hook = [l for l in page.split("\n") if l.startswith("const run = py.runPython(")]; assert len(hook) == 1
-page = page.replace(hook[0], hook[0] + "\nwindow.turtleRacing = run;", 1).replace("<head>", """<head><script>(() => { const was = HTMLCanvasElement.prototype.getContext; const S = sessionStorage; let lost = +(S.getItem("lookLost") || 0); S.setItem("lookLoads", +(S.getItem("lookLoads") || 0) + 1); const none = lost > 1 || /none=1/.test(location.search); HTMLCanvasElement.prototype.getContext = function (k, o) { if (k !== "webgl") return was.call(this, k, o); if (none) return null; if (this.isConnected) this.addEventListener("webglcontextlost", () => S.setItem("lookLost", ++lost)); return was.call(this, k, { ...o, preserveDrawingBuffer: true }); }; window.__e = []; const w = console.error; console.error = (...a) => { __e.push(a.join(" ").slice(0, 400)); w.apply(console, a); }; window.addEventListener("error", e => __e.push(String(e.message))); window.addEventListener("unhandledrejection", e => __e.push("promise " + e.reason)); })();</script>""", 1).encode()
+page = page.replace(hook[0], hook[0] + "\nwindow.turtleRacing = run;", 1).replace("<head>", """<head><script>(() => { const was = HTMLCanvasElement.prototype.getContext; const S = sessionStorage; let lost = +(S.getItem("lookLost") || 0); S.setItem("lookLoads", +(S.getItem("lookLoads") || 0) + 1); const none = lost > 1 || /none=1/.test(location.search); HTMLCanvasElement.prototype.getContext = function (k, o) { if (k !== "webgl") return was.call(this, k, o); if (none) return null; if (this.isConnected) this.addEventListener("webglcontextlost", () => S.setItem("lookLost", ++lost)); return was.call(this, k, { ...o, preserveDrawingBuffer: true }); }; window.__e = []; const w = console.error; console.error = (...a) => { __e.push(a.join(" ").slice(0, 6000)); w.apply(console, a); }; window.addEventListener("error", e => __e.push(String(e.message))); window.addEventListener("unhandledrejection", e => __e.push("promise " + e.reason)); })();</script>""", 1).encode()
 class H(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".mjs": "text/javascript", ".wasm": "application/wasm", ".webp": "image/webp"}
     def __init__(self, *a): super().__init__(*a, directory=folder)
@@ -33,7 +33,7 @@ const n = 2, W2 = Math.floor(w / n), H2 = Math.floor(h / n); let s = ""; for (le
 def memory(n):
     q = js(READ)
     if not isinstance(q, list): return print(n, q)
-    raw = base64.b64decode(q[2]); png(os.path.join(out, n + ".png"), q[0], q[1], raw); print(n, q[0], "x", q[1], "different colors", len({raw[i:i + 3] for i in range(0, len(raw), 3)}), "error", q[3], "scene", js("try { return turtleRacing.__builtins__.get('eval')('type(game.scene).__name__', turtleRacing.__dict__); } catch (e) { return String(e); }"), flush=True)
+    raw = base64.b64decode(q[2]); png(os.path.join(out, n + ".png"), q[0], q[1], raw); print(n, q[0], "x", q[1], "different colors", len({raw[i:i + 3] for i in range(0, len(raw), 3)}), "error", q[3], "started", js("return sessionStorage.getItem('lookLoads')"), "scene", js("try { return turtleRacing.__builtins__.get('eval')('type(game.scene).__name__', turtleRacing.__dict__); } catch (e) { return String(e); }"), flush=True)
 ask(s + "/window/rect", {"width": 1000, "height": 700, "x": 0, "y": 30})
 for n in ("text", "flat", "card"): go(n); time.sleep(3); screen("0-" + n)
 print("a plain 3D canvas:", js("return document.getElementById('t').textContent"), flush=True)
@@ -47,8 +47,6 @@ def play(tail, name, keys):
         js("const k = '%s'; window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: k, bubbles: true })); setTimeout(() => window.dispatchEvent(new KeyboardEvent('keyup', { key: k, code: k, bubbles: true })), 90);" % ("Escape" if i < 3 else "Enter")); time.sleep(1.6)
         if i in (4, 13): memory("%s-%d" % (name, i + 2))
     for i in range(2): time.sleep(4); memory("%s-race%d" % (name, i))
-    print(name, "errors:", js("return JSON.stringify(__e.slice(0, 6))"), "| tripped:", js("return /tripped/.test(document.body.innerText)"), "| pictures in 3 s:", tempo(), flush=True)
-play("", "game", 14)
-js("sessionStorage.clear()")
-play("?none=1", "flat", 14)
+    print(name, "errors:", js("return __e.slice(0, 3).join(' || ')"), "| tripped:", js("const m = document.body.innerText.match(/The turtles tripped[^]{0,3000}/); return m && m[0]"), "| pictures in 3 s:", tempo(), flush=True)
+for k in (1, 2, 3): play("?none=1&k=%d" % k, "flat%d" % k, 14); js("sessionStorage.clear()")
 urllib.request.urlopen(urllib.request.Request(D + s, method="DELETE"))
