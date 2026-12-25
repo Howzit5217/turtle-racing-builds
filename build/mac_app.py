@@ -16,11 +16,15 @@ src = open(os.path.join(folder, "index.html"), encoding="utf-8").read()
 def put(s, a, b): assert s.count(a) == 1, (a, s.count(a)); return s.replace(a, b)
 page = src.replace("<head>", "<head>" + LOG, 1)
 for a, b in (('const { loadPyodide } = await import(PYODIDE + "pyodide.mjs");', '__say("before import");@__say("import done");'), ("const py = await loadPyodide({ indexURL: PYODIDE });", '@__say("Python up");'), ("await wordsIn;", '@__say("words in");'), ("playing = true;\nsoundWake();", '@__say("PLAYING");')): page = put(page, a, b.replace("@", a) if a.startswith("await") or a.startswith("playing") else b.replace("@", a))
+# the graphics card listened to before anything is asked of it
+fixed = put(page, 'canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); cardGone(); });', "")
+fixed = put(fixed, "const flat = gl ? null :", 'let cardWent = false; if (gl) { const gone = () => { if (!cardWent) { cardWent = true; cardGone(); } }; canvas.addEventListener("webglcontextlost", e => { e.preventDefault(); gone(); }); if (gl.isContextLost()) gone(); }\nconst flat = gl ? null :')
+if ways[0] == "try": sys.exit(open(out, "w", encoding="utf-8").write(fixed) and 0)
 for way in ways:
-    print("==", way, flush=True); s = put(page, "const cardHopeless = ", "const cardHopeless = true || ") if way == "flat" else page
+    print("==", way, flush=True); s = put(page, "const cardHopeless = ", "const cardHopeless = true || ") if way == "flat" else fixed if way.startswith("fixed") else page
     open(os.path.join(folder, "index.html"), "w", encoding="utf-8").write(s)
     env = dict(os.environ, TURTLE_RACING_PAGE=folder, TURTLE_RACING_NO_FETCH="1", HOME=os.path.join(out, "..", "home-" + way)); os.makedirs(env["HOME"], exist_ok=True); T0 = time.time()
     if way == "own-home": env["HOME"] = os.environ["HOME"]
-    p = subprocess.Popen([prog], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(50); subprocess.run(["screencapture", "-x", os.path.join(out, way + ".png")]); p.terminate()
+    p = subprocess.Popen([prog], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT); time.sleep(42); subprocess.run(["screencapture", "-x", os.path.join(out, way + ".png")]); p.terminate()
     try: print("   program said:", p.communicate(timeout=8)[0].decode()[-600:])
     except Exception as e: p.kill(); print("   ended by force")
