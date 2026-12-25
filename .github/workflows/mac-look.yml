@@ -18,7 +18,8 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/shots"; sw_vers; system_profiler SPDisplaysDataType | head -20
           sudo safaridriver --enable; (safaridriver -p 4444 > "$RUNNER_TEMP/driver.txt" 2>&1 &); sleep 2
-          python3 build/mac_look.py "$RUNNER_TEMP/shots"
+          git clone -q --depth 1 https://github.com/Howzit5217/turtle-racing-web "$RUNNER_TEMP/web"
+          python3 build/mac_look.py "$RUNNER_TEMP/shots" "$RUNNER_TEMP/web"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
